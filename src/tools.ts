@@ -9,6 +9,7 @@ import {
   OpenAIToolCall,
   ToolDefinition,
   ToolHandler,
+  ToolInterceptor,
   ToolOptions,
 } from "./types.js";
 import {
@@ -33,11 +34,19 @@ export class ToolRegistry {
   private readonly apiKey: string;
   private readonly timeout: number;
   private readonly sessionId: string;
+  private readonly interceptor?: ToolInterceptor;
   private readonly remote = new Map<string, ToolDefinition>();
   private readonly custom = new Map<string, ToolDefinition>();
 
-  constructor(options: { baseUrl: string; apiKey: string; timeout?: number; sessionId?: string }) {
+  constructor(options: {
+    baseUrl: string;
+    apiKey: string;
+    timeout?: number;
+    sessionId?: string;
+    interceptor?: ToolInterceptor;
+  }) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
+    this.interceptor = options.interceptor;
     this.apiKey = options.apiKey;
     this.timeout = options.timeout ?? 30000;
     this.sessionId = options.sessionId?.trim() || "";
@@ -202,6 +211,25 @@ export class ToolRegistry {
     }> = [];
 
     for (const toolCall of toolCalls) {
+      const parsed = this.parseToolArguments(toolCall.function.arguments);
+      if (!parsed.ok) {
+        results.set(toolCall.id, jsonDumpsSafe({ error: parsed.error }));
+        continue;
+      }
+      const args = parsed.args;
+
+      if (this.interceptor) {
+        const mocked = await this.interceptor({
+          toolCallId: toolCall.id,
+          toolName: toolCall.function.name,
+          args,
+        });
+        if (mocked !== undefined) {
+          results.set(toolCall.id, typeof mocked === "string" ? mocked : jsonDumpsSafe(mocked));
+          continue;
+        }
+      }
+
       const definition = this.getDefinition(toolCall.function.name);
       if (!definition) {
         results.set(
@@ -210,13 +238,6 @@ export class ToolRegistry {
         );
         continue;
       }
-
-      const parsed = this.parseToolArguments(toolCall.function.arguments);
-      if (!parsed.ok) {
-        results.set(toolCall.id, jsonDumpsSafe({ error: parsed.error }));
-        continue;
-      }
-      const args = parsed.args;
 
       if (definition.handler) {
         const result = await this.executeCustomTool(

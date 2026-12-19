@@ -115,6 +115,17 @@ export type ElicitationCallback = (
   meta?: { toolCallId: string; args: Record<string, unknown> },
 ) => Promise<ElicitationResult>;
 
+/**
+ * Sees every tool call before it runs. Return a value to use it as the tool's
+ * result (strings as-is, anything else as JSON) and skip the real call;
+ * return `undefined` to run the tool normally. Used to mock tools in evals.
+ */
+export type ToolInterceptor = (call: {
+  toolCallId: string;
+  toolName: string;
+  args: Record<string, unknown>;
+}) => unknown | Promise<unknown>;
+
 export type SummarizeFn = (messages: ChatMessage[]) => Promise<string>;
 
 export interface OpenAITextContentPart {
@@ -205,6 +216,7 @@ export interface AgentOptions {
    * reported here; they throw {@link AgentInterruptedError} instead.
    */
   onToolActivity?: (activity: AgentToolActivity) => void;
+  toolInterceptor?: ToolInterceptor;
   customTools?: ToolHandler[];
   maxToolRounds?: number;
 }

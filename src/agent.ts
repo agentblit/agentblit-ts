@@ -243,6 +243,7 @@ export class Agent {
       apiKey: agentblitApiKey,
       timeout: timeoutMs,
       sessionId: this.sessionId,
+      interceptor: options.toolInterceptor,
     });
     for (const customTool of options.customTools ?? []) {
       this.registerTool(customTool);
