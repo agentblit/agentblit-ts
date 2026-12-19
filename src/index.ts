@@ -28,5 +28,6 @@ export type {
   ToolDefinition,
   ToolHandler,
   ToolOptions,
+  ToolInterceptor,
   ToolPermissionMode,
 } from "./types.js";
