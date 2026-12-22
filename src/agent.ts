@@ -195,6 +195,11 @@ export class Agent {
   private readonly pendingCustomEvents: EventPayload[] = [];
   /** Events for the in-flight `run()`; summarization appends here when set. */
   private activeRunEvents: EventPayload[] | null = null;
+  /**
+   * Calls the user approved that then stopped for elicitation. They have no tool
+   * result yet, so the next `resume()` must not ask for approval again.
+   */
+  private readonly approvedPending = new Set<string>();
   private agentInitSent = false;
   private toolsSignature?: string;
   private initialized = false;
@@ -446,6 +451,7 @@ export class Agent {
     this.activeRunEvents = events;
     try {
       const userContent = normalizeRunInput(userInput);
+      this.approvedPending.clear();
       this.memory.append({ role: "user", content: userContent });
       await this.ensureInitialized();
       const openaiTools = this.tools.toOpenAITools();
@@ -497,6 +503,10 @@ export class Agent {
   /**
    * Continues a run that stopped with {@link AgentInterruptedError}.
    * Memory must still contain the assistant message with pending `tool_calls`.
+   *
+   * A tool can need approval and then ask for elicitation. The same `Agent`
+   * remembers the approval; a new one (e.g. per HTTP request) does not, so pass
+   * the earlier approval decision again next to the elicitation decision.
    */
   async *resume(decisions: AgentInterruptDecision[]): AsyncGenerator<string> {
     const events: EventPayload[] = [...this.pendingCustomEvents];
@@ -511,9 +521,16 @@ export class Agent {
         );
       }
 
-      const decisionById = new Map(
-        decisions.map((decision) => [decision.toolCallId, decision]),
-      );
+      // Kept apart by kind: one call can need both an approval and an elicitation.
+      const approvals = new Map<string, boolean>();
+      const elicitations = new Map<string, ElicitationResult>();
+      for (const decision of decisions) {
+        if (decision.kind === "approval") {
+          approvals.set(decision.toolCallId, decision.approved);
+        } else {
+          elicitations.set(decision.toolCallId, decision.result);
+        }
+      }
       const approvalCallback = async (
         toolName: string,
         args: Record<string, unknown>,
@@ -521,14 +538,16 @@ export class Agent {
       ): Promise<boolean> => {
         const toolCallId = meta?.toolCallId;
         if (!toolCallId) return false;
-        const decision = decisionById.get(toolCallId);
-        if (!decision || decision.kind !== "approval") {
-          throw new Error(
-            `Missing approval decision for tool call ${toolCallId} (${toolName})`,
-          );
-        }
         void args;
-        return decision.approved;
+        const approved = approvals.get(toolCallId);
+        if (approved !== undefined) {
+          if (approved) this.approvedPending.add(toolCallId);
+          return approved;
+        }
+        if (this.approvedPending.has(toolCallId)) return true;
+        throw new Error(
+          `Missing approval decision for tool call ${toolCallId} (${toolName})`,
+        );
       };
 
       const elicitationCallback = async (
@@ -538,10 +557,8 @@ export class Agent {
       ): Promise<ElicitationResult> => {
         const toolCallId = meta?.toolCallId;
         if (!toolCallId) return { action: "cancel" };
-        const decision = decisionById.get(toolCallId);
-        if (decision?.kind === "elicitation") {
-          return decision.result;
-        }
+        const elicited = elicitations.get(toolCallId);
+        if (elicited) return elicited;
         if (this.interruptOnUserInput) {
           throw new AgentInterruptedError([
             {
@@ -632,6 +649,7 @@ export class Agent {
           tool_call_id: call.id,
           content: jsonDumpsSafe({ error: reason }),
         });
+        this.approvedPending.delete(call.id);
         closed.push(call);
       }
     }
@@ -805,6 +823,7 @@ export class Agent {
         tool_call_id: toolCall.id,
         content: media.imageMessage ? content : media.toolContent,
       });
+      this.approvedPending.delete(toolCall.id);
       const denied =
         !!parsedResponse &&
         typeof parsedResponse === "object" &&
