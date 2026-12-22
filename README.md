@@ -147,6 +147,10 @@ blocking. Persist `agent.memory.messages`, then call `resume()` with decisions.
 so a later user message is valid for the model. Tool results that finished
 before an elicitation interrupt stay in memory; `resume()` does not run them again.
 
+A tool can need approval and then ask for elicitation. If you resume on the same
+`Agent`, send only the elicitation decision. If you restore memory into a new
+`Agent`, send the earlier approval decision for that call as well.
+
 ```ts
 import { Agent, AgentInterruptedError } from "agentblit";
 
