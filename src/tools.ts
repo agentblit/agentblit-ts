@@ -326,8 +326,9 @@ export class ToolRegistry {
     let token: string | undefined;
     try {
       token = (await this.getAccessToken())?.trim();
-    } catch (error) {
-      console.error("getAccessToken failed:", error);
+    } catch {
+      // Do not log the error: auth errors can carry tokens or credentials.
+      console.error("getAccessToken failed. The tool call was not sent.");
       throw new Error("Could not get the user's access token.");
     }
     if (!token) {
