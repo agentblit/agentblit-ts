@@ -197,9 +197,8 @@ export interface AgentOptions {
   agentblitUrl?: string;
   /**
    * Supplies the end user's access token. It is sent as `Authorization: Bearer`
-   * on remote tool calls. AgentBlit forwards it only to HTTP connectors that have
-   * "Send user access token" turned on. If it throws, the tool call fails
-   * without being sent.
+   * on remote tool calls and forwarded to HTTP connectors only. If it throws,
+   * the tool call fails without being sent.
    */
   getAccessToken?: GetAccessToken;
   /** When set, overrides the model from `GET /api/1.0/agent`. */

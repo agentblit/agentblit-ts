@@ -220,10 +220,8 @@ const agent = new Agent({
 
 - The SDK sends `Authorization: Bearer <token>` to AgentBlit next to `X-API-Key`.
   `agentblitApiKey` is still required.
-- AgentBlit forwards the token only to HTTP connectors with **Send user access
-  token** turned on, and never to MCP, native or code connectors. It is off by
-  default. Turn it on under the connector in the agent's settings, then publish
-  the agent.
+- AgentBlit forwards the token to every HTTP connector the agent calls, and never
+  to MCP, native or code connectors. Only connect HTTP connectors you trust with it.
 - HTTP connectors also still receive their stored key in `X-API-Key`. That header
   is deprecated for connector authentication.
 - The token is not added to tool arguments, memory or analytics.
