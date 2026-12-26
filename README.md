@@ -76,6 +76,7 @@ for await (const chunk of agent.run(input)) {
 | `apiKey` | `string` | Yes | - | LLM provider API key | Send model requests |
 | `agentblitApiKey` | `string` | Yes | - | AgentBlit API key (`X-API-Key`) | Load agent config + remote tools + analytics events |
 | `agentblitUrl` | `string` | No | `https://console.agentblit.com` | Valid base URL | Self-hosted or staging AgentBlit |
+| `getAccessToken` | `() => string \| null \| undefined` (or a promise) | No | - | Sync or async function | Send the end user's access token to HTTP connectors on every tool call |
 | `contextBudgetTokens` | `number` | No | `100000` | Integer `>= 1000` | Token budget for memory; older turns are summarized in place when exceeded |
 | `maxToolRounds` | `number` | No | `100` | Integer `>= 1` | Limit LLM-tool loop iterations |
 | `debug` | `boolean` | No | `false` | `true` or `false` | Enable verbose SDK logs |
@@ -95,6 +96,7 @@ for await (const chunk of agent.run(input)) {
 - Remote AgentBlit agent config and tools (`GET /api/1.0/agent`, `POST /api/1.0/tools/call`)
 - Local tools via `tool(...)` and `customTools` / `registerTool(...)`, with optional `inputSchema`
 - Approval-gated tools (`needs_approval`) via callback or terminal prompt
+- Per-call end-user access tokens for HTTP connectors via `getAccessToken`
 - Mid-execution elicitation (`elicitation_required`) with retry until accept, decline, or cancel
 - OpenAI-native multimodal inputs (`text`, `image_url`, `file`)
 - Streaming text responses with `for await (const chunk of agent.run(...))`
@@ -202,6 +204,32 @@ const agent = new Agent({
 const text = await agent.runSync("Look up the weather using tools.");
 console.log(text);
 ```
+
+### Example 4: End-user access tokens for HTTP connectors
+
+`getAccessToken` runs before every remote tool request, including elicitation
+retries, so you can refresh the token without creating a new `Agent`.
+
+```ts
+const agent = new Agent({
+  apiKey: process.env.LLM_API_KEY ?? "",
+  agentblitApiKey: process.env.AGENTBLIT_API_KEY ?? "",
+  getAccessToken: async () => auth.getAccessToken(),
+});
+```
+
+- The SDK sends `Authorization: Bearer <token>` to AgentBlit next to `X-API-Key`.
+  `agentblitApiKey` is still required.
+- AgentBlit forwards the token to every HTTP connector the agent calls, and never
+  to MCP, native or code connectors. Only connect HTTP connectors you trust with it.
+- HTTP connectors also still receive their stored key in `X-API-Key`. That header
+  is deprecated for connector authentication.
+- The token is not added to tool arguments, memory or analytics.
+- Return `null`, `undefined` or `""` to call without a token. If the callback
+  throws, the tool call fails with a generic error and is not sent.
+- Remote tool calls in the same round run in parallel, so the callback can be
+  called concurrently. Share one in-flight refresh if your provider rotates
+  refresh tokens.
 
 ## Repo Examples
 

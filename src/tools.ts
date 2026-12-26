@@ -6,6 +6,7 @@ import {
   ElicitationCallback,
   ElicitationRequest,
   ElicitationResult,
+  GetAccessToken,
   OpenAIToolCall,
   ToolDefinition,
   ToolHandler,
@@ -35,6 +36,7 @@ export class ToolRegistry {
   private readonly timeout: number;
   private readonly sessionId: string;
   private readonly interceptor?: ToolInterceptor;
+  private readonly getAccessToken?: GetAccessToken;
   private readonly remote = new Map<string, ToolDefinition>();
   private readonly custom = new Map<string, ToolDefinition>();
 
@@ -44,9 +46,11 @@ export class ToolRegistry {
     timeout?: number;
     sessionId?: string;
     interceptor?: ToolInterceptor;
+    getAccessToken?: GetAccessToken;
   }) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
     this.interceptor = options.interceptor;
+    this.getAccessToken = options.getAccessToken;
     this.apiKey = options.apiKey;
     this.timeout = options.timeout ?? 30000;
     this.sessionId = options.sessionId?.trim() || "";
@@ -311,6 +315,32 @@ export class ToolRegistry {
   }
 
   /**
+   * `Authorization` header with a fresh end-user token, or no header without one.
+   * Errors here become tool results (memory, analytics), so they must never
+   * include the token or the callback's own error text.
+   */
+  private async accessTokenHeaders(): Promise<Record<string, string>> {
+    if (!this.getAccessToken) {
+      return {};
+    }
+    let token: string | undefined;
+    try {
+      token = (await this.getAccessToken())?.trim();
+    } catch (error) {
+      console.error("getAccessToken failed:", error);
+      throw new Error("Could not get the user's access token.");
+    }
+    if (!token) {
+      return {};
+    }
+    // fetch() quotes an invalid header value in its error, which would leak the token.
+    if (!/^[\x21-\x7e]+$/.test(token)) {
+      throw new Error("The user's access token contains invalid characters.");
+    }
+    return { Authorization: `Bearer ${token}` };
+  }
+
+  /**
    * Executes one remote tool call, handling the `elicitation_required` retry loop.
    * Each iteration posts to `/api/1.0/tools/call`; if the server returns
    * `elicitation_required`, we call `elicitationCallback`, attach the result, and
@@ -352,9 +382,11 @@ export class ToolRegistry {
 
       let response: Response;
       try {
+        const authHeaders = await this.accessTokenHeaders();
         response = await fetch(url, {
           method: "POST",
           headers: {
+            ...authHeaders,
             "X-API-Key": this.apiKey,
             "Content-Type": "application/json",
           },

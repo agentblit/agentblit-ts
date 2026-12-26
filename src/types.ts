@@ -126,6 +126,17 @@ export type ToolInterceptor = (call: {
   args: Record<string, unknown>;
 }) => unknown | Promise<unknown>;
 
+/**
+ * Returns the end user's current access token. Called before every remote tool
+ * request, including elicitation retries, so it can refresh an expired token.
+ * Return `null`, `undefined` or `""` to send the request without a token.
+ */
+export type GetAccessToken = () =>
+  | string
+  | null
+  | undefined
+  | Promise<string | null | undefined>;
+
 export type SummarizeFn = (messages: ChatMessage[]) => Promise<string>;
 
 export interface OpenAITextContentPart {
@@ -184,6 +195,12 @@ export interface AgentOptions {
   apiKey: string;
   agentblitApiKey: string;
   agentblitUrl?: string;
+  /**
+   * Supplies the end user's access token. It is sent as `Authorization: Bearer`
+   * on remote tool calls and forwarded to HTTP connectors only. If it throws,
+   * the tool call fails without being sent.
+   */
+  getAccessToken?: GetAccessToken;
   /** When set, overrides the model from `GET /api/1.0/agent`. */
   model?: string;
   /** Optional session id used on `/api/1.0/tools/call` and analytics events. */
