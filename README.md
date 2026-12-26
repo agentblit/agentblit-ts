@@ -228,7 +228,9 @@ const agent = new Agent({
   is deprecated for connector authentication.
 - The token is not added to tool arguments, memory or analytics.
 - Return `null`, `undefined` or `""` to call without a token. If the callback
-  throws, the tool call fails with a generic error and is not sent.
+  throws, the tool call fails with a generic error and is not sent. The SDK does
+  not log the original error, because it may contain credentials. Handle or log
+  it in your callback.
 - Remote tool calls in the same round run in parallel, so the callback can be
   called concurrently. Share one in-flight refresh if your provider rotates
   refresh tokens.
