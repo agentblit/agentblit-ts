@@ -249,6 +249,7 @@ export class Agent {
       timeout: timeoutMs,
       sessionId: this.sessionId,
       interceptor: options.toolInterceptor,
+      getAccessToken: options.getAccessToken,
     });
     for (const customTool of options.customTools ?? []) {
       this.registerTool(customTool);

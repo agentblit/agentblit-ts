@@ -18,6 +18,7 @@ export type {
   ElicitationRequest,
   ElicitationResult,
   ElicitFieldSchema,
+  GetAccessToken,
   JSONSchema,
   OpenAIFileContentPart,
   OpenAIImageUrlContentPart,
